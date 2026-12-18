@@ -1,0 +1,14 @@
+{
+  "name": "mocca-coffe-pos",
+  "version": "1.2.0",
+  "description": "Sistem Kasir Web Mocca Coffe dengan perhitungan pajak otomatis, struk pembelian, berbagi link bayar lintas perangkat, database Supabase, dan integrasi Akun Google / Google Sheets.",
+  "engines": {
+    "node": "20.x"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": ["pos", "kasir", "mocca-coffe", "supabase", "google-sheets", "receipt", "netlify"],
+  "license": "MIT"
+}
