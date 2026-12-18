@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mocca Coffe — Sistem Kasir & Pembayaran</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <!-- Toast notification container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Shared Customer Payment View (?pay=ORDER_ID) -->
+  <main id="pay-view" class="pay-view hidden">
+    <div class="pay-shell">
+      <header class="pay-header">
+        <div class="brand-badge">☕</div>
+        <div>
+          <h1 id="pay-store-name">Mocca Coffe</h1>
+          <p id="pay-store-tagline" class="muted">Pembayaran Pesanan Lintas Perangkat</p>
+        </div>
+      </header>
+      <div id="pay-content" class="pay-card">
+        <div class="empty-state">Memuat detail tagihan...</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Main Cashier & Back-Office App -->
+  <div id="app-shell" class="app-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-logo">☕</div>
+        <div>
+          <div class="brand-title" id="header-store-name">Mocca Coffe</div>
+          <div class="brand-sub" id="header-store-sub">Sistem Kasir Pintar</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Menu Utama">
+        <button class="nav-tab active" data-tab="pos">
+          <span class="tab-icon">🧾</span> Kasir
+        </button>
+        <button class="nav-tab" data-tab="products">
+          <span class="tab-icon">📦</span> Produk &amp; Jasa
+        </button>
+        <button class="nav-tab" data-tab="transactions">
+          <span class="tab-icon">📊</span> Transaksi Harian
+        </button>
+        <button class="nav-tab" data-tab="settings">
+          <span class="tab-icon">⚙️</span> Pengaturan &amp; Google
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-share-device" class="btn btn-outline btn-sm" title="Buka di HP / perangkat lain">
+          📱 Buka di Perangkat Lain
+        </button>
+        <div id="google-owner-pill" class="google-pill" title="Status Akun Google">
+          <span class="dot"></span>
+          <span id="google-pill-text">Akun Google</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- TAB 1: KASIR (POS) -->
+    <section id="tab-pos" class="tab-panel active">
+      <div class="pos-layout">
+        <!-- Left: Catalog -->
+        <div class="pos-catalog">
+          <div class="catalog-toolbar">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input
+                type="search"
+                id="pos-search"
+                placeholder="Cari menu kopi, makanan, atau jasa..."
+                autocomplete="off"
+              />
+            </div>
+            <div class="type-pills" role="group" aria-label="Filter Tipe">
+              <button class="pill active" data-type="all">Semua</button>
+              <button class="pill" data-type="item">Item</button>
+              <button class="pill" data-type="jasa">Jasa</button>
+            </div>
+          </div>
+
+          <div id="category-tabs" class="category-tabs"></div>
+          <div id="pos-product-grid" class="product-grid"></div>
+        </div>
+
+        <!-- Right: Cart & Checkout -->
+        <aside class="pos-cart">
+          <div class="cart-header">
+            <div>
+              <h2>Pesanan Saat Ini</h2>
+              <span class="muted small" id="cart-item-count">0 item dipilih</span>
+            </div>
+            <button id="btn-clear-cart" class="btn btn-ghost btn-sm" title="Kosongkan keranjang">
+              🗑️ Kosongkan
+            </button>
+          </div>
+
+          <div class="cart-customer-box">
+            <label class="field-label">Pembeli / Akun Google (Opsional)</label>
+            <div class="customer-inputs">
+              <input
+                type="text"
+                id="cart-customer-name"
+                placeholder="Nama pelanggan (mis. Budi)"
+              />
+              <input
+                type="email"
+                id="cart-customer-email"
+                placeholder="Email Google (mis. budi@gmail.com)"
+              />
+            </div>
+            <div id="cart-google-signin-wrap" class="cart-google-signin hidden"></div>
+          </div>
+
+          <div id="cart-items-list" class="cart-items-list">
+            <div class="empty-cart">
+              <div class="empty-emoji">☕</div>
+              <p>Belum ada item atau jasa dipilih.</p>
+              <small>Klik menu di sebelah kiri untuk menambahkan ke transaksi.</small>
+            </div>
+          </div>
+
+          <div class="cart-summary">
+            <div class="summary-row">
+              <span>Subtotal</span>
+              <strong id="summary-subtotal">Rp 0</strong>
+            </div>
+            <div class="summary-row">
+              <span id="summary-tax-label">Pajak Otomatis (PPN 10%)</span>
+              <strong id="summary-tax">Rp 0</strong>
+            </div>
+            <div class="summary-row total-row">
+              <span>Total Bayar</span>
+              <strong id="summary-total">Rp 0</strong>
+            </div>
+
+            <div class="cart-actions">
+              <button id="btn-open-checkout" class="btn btn-primary btn-lg" disabled>
+                💳 Bayar &amp; Cetak Struk
+              </button>
+              <button id="btn-share-pay-link" class="btn btn-secondary btn-lg" disabled>
+                📲 Buat Link / QR Tinggal Bayar
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: KELOLA PRODUK & JASA -->
+    <section id="tab-products" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h1>Kelola Produk &amp; Jasa</h1>
+          <p class="muted">Tambah produk baru, edit menu yang dijual, ubah harga, atau atur ketersediaan.</p>
+        </div>
+        <button id="btn-add-product" class="btn btn-primary">
+          ➕ Tambah Produk / Jasa
+        </button>
+      </div>
+
+      <div class="card filter-bar">
+        <input type="search" id="manage-search" placeholder="Cari produk atau jasa..." />
+        <select id="manage-type-filter">
+          <option value="all">Semua Tipe (Item &amp; Jasa)</option>
+          <option value="item">Hanya Item / Produk</option>
+          <option value="jasa">Hanya Jasa / Layanan</option>
+        </select>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Produk / Jasa</th>
+                <th>Tipe</th>
+                <th>Kategori</th>
+                <th>Harga</th>
+                <th>Status</th>
+                <th class="text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="manage-products-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TRANSAKSI PENJUALAN HARIAN -->
+    <section id="tab-transactions" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h1>Transaksi Penjualan Harian</h1>
+          <p class="muted">Pantau omzet harian, pajak terkumpul, pembeli dari akun Google, dan status pembayaran.</p>
+        </div>
+        <div class="header-controls">
+          <input type="date" id="tx-date-filter" />
+          <button id="btn-tx-show-all" class="btn btn-outline btn-sm">Semua Tanggal</button>
+          <button id="btn-export-csv" class="btn btn-secondary btn-sm">⬇️ Export CSV</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Total Omzet Lunas</span>
+          <strong class="kpi-value" id="kpi-revenue">Rp 0</strong>
+          <small class="muted" id="kpi-period-label">Hari ini</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Jumlah Transaksi</span>
+          <strong class="kpi-value" id="kpi-count">0</strong>
+          <small class="muted" id="kpi-pending-count">0 menunggu bayar</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Total Pajak Otomatis</span>
+          <strong class="kpi-value" id="kpi-tax">Rp 0</strong>
+          <small class="muted">Akumulasi pajak penjualan</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Rata-rata Per Struk</span>
+          <strong class="kpi-value" id="kpi-avg">Rp 0</strong>
+          <small class="muted">Dari transaksi lunas</small>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-toolbar">
+          <div class="type-pills" id="tx-status-pills">
+            <button class="pill active" data-status="all">Semua</button>
+            <button class="pill" data-status="paid">Lunas</button>
+            <button class="pill" data-status="pending">Menunggu Bayar</button>
+          </div>
+          <input type="search" id="tx-search" placeholder="Cari No. Struk, nama, atau email Google..." />
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Waktu &amp; Struk</th>
+                <th>Pembeli / Akun Google</th>
+                <th>Item &amp; Jasa</th>
+                <th>Pajak</th>
+                <th>Total</th>
+                <th>Status &amp; Sync</th>
+                <th class="text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tx-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PENGATURAN & INTEGRASI GOOGLE -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h1>Pengaturan Toko &amp; Akun Google</h1>
+          <p class="muted">Atur info toko Mocca Coffe, tarif pajak otomatis, akses perangkat lain, dan tautan Akun Google.</p>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <!-- Store & Tax Settings -->
+        <form id="settings-form" class="card settings-card">
+          <h2>🏪 Profil Toko &amp; Pajak Otomatis</h2>
+
+          <div class="form-group">
+            <label for="set-store-name">Nama Toko</label>
+            <input type="text" id="set-store-name" required />
+          </div>
+          <div class="form-group">
+            <label for="set-tagline">Tagline Struk</label>
+            <input type="text" id="set-tagline" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="set-address">Alamat Toko</label>
+              <input type="text" id="set-address" />
+            </div>
+            <div class="form-group">
+              <label for="set-phone">No. Telepon / WhatsApp</label>
+              <input type="text" id="set-phone" />
+            </div>
+          </div>
+
+          <hr class="divider" />
+          <h3>🧾 Perhitungan Pajak Otomatis</h3>
+          <div class="form-row">
+            <div class="form-group checkbox-group">
+              <label class="switch-label">
+                <input type="checkbox" id="set-tax-enabled" />
+                <span>Aktifkan Perhitungan Pajak Otomatis</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="set-tax-name">Nama Pajak (mis. PPN / PB1)</label>
+              <input type="text" id="set-tax-name" />
+            </div>
+            <div class="form-group">
+              <label for="set-tax-rate">Persentase Pajak (%)</label>
+              <input type="number" id="set-tax-rate" min="0" max="100" step="0.5" />
+            </div>
+          </div>
+
+          <hr class="divider" />
+          <h3>💳 Info Pembayaran (Untuk Halaman Share Bayar)</h3>
+          <div class="form-group">
+            <label for="set-qris-label">Label QRIS</label>
+            <input type="text" id="set-qris-label" />
+          </div>
+          <div class="form-group">
+            <label for="set-bank-info">Rekening Transfer</label>
+            <input type="text" id="set-bank-info" />
+          </div>
+
+          <button type="submit" class="btn btn-primary">💾 Simpan Pengaturan Toko</button>
+        </form>
+
+        <!-- Google Account Integration & Cross-Device -->
+        <div class="settings-col">
+          <div class="card settings-card">
+            <h2>🔗 Tautkan Akun Google (Tracking Pembeli)</h2>
+            <p class="muted small">
+              Ada 2 fitur integrasi Google agar Anda selalu tahu siapa saja yang sudah melakukan pembelian:
+            </p>
+
+            <div class="google-feature-box">
+              <h4>1. Login Akun Google Saat Membayar (Google Identity)</h4>
+              <p class="muted small">
+                Masukkan Google OAuth Client ID agar kasir &amp; pelanggan di perangkat lain bisa klik
+                <strong>"Masuk dengan Google"</strong> sehingga Nama &amp; Email Google otomatis tercatat di struk.
+              </p>
+              <div class="form-group">
+                <label for="set-google-client-id">Google OAuth Client ID (Opsional)</label>
+                <input
+                  type="text"
+                  id="set-google-client-id"
+                  placeholder="xxxxxx.apps.googleusercontent.com"
+                />
+              </div>
+              <div id="settings-google-btn-wrap" class="google-signin-area"></div>
+              <div id="owner-google-status" class="muted small"></div>
+            </div>
+
+            <div class="google-feature-box">
+              <h4>2. Simpan Otomatis ke Google Sheets Milik Anda</h4>
+              <p class="muted small">
+                Setiap transaksi lunas otomatis masuk ke Google Sheet di Akun Google Anda (Tanggal, ID Struk, Nama &amp; Email Pembeli, Item/Jasa, Pajak, Total).
+              </p>
+              <div class="form-group">
+                <label for="set-google-webhook">URL Web App Google Apps Script</label>
+                <input
+                  type="url"
+                  id="set-google-webhook"
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                />
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btn-save-google" class="btn btn-primary btn-sm">
+                  💾 Simpan Konfigurasi Google
+                </button>
+                <button type="button" id="btn-test-webhook" class="btn btn-outline btn-sm">
+                  🧪 Test Koneksi Sheet
+                </button>
+                <button type="button" id="btn-view-apps-script" class="btn btn-secondary btn-sm">
+                  📜 Lihat Kode Apps Script
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card settings-card">
+            <h2>☁️ Status Database &amp; Akses Perangkat Lain</h2>
+            <div id="storage-mode-badge" style="margin-bottom:10px;"></div>
+            <p class="muted small">
+              Jika dijalankan di Railway / Render dengan Supabase, web ini aktif 24 jam dari jaringan mana pun. Jika dijalankan lokal, gunakan alamat Wi-Fi ini:
+            </p>
+            <div id="lan-urls-list" class="lan-urls-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL: Product Add / Edit -->
+  <div id="modal-product" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-product-title">Tambah Produk / Jasa</h3>
+        <button class="modal-close" data-close="modal-product">✕</button>
+      </div>
+      <form id="product-form" class="modal-body">
+        <input type="hidden" id="prod-id" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="prod-type">Tipe</label>
+            <select id="prod-type" required>
+              <option value="item">Item / Produk Fisik</option>
+              <option value="jasa">Jasa / Layanan</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="prod-emoji">Ikon / Emoji</label>
+            <input type="text" id="prod-emoji" maxlength="4" value="☕" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="prod-name">Nama Produk / Jasa</label>
+          <input type="text" id="prod-name" placeholder="Contoh: Mocca Hazelnut Latte" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="prod-category">Kategori</label>
+            <input type="text" id="prod-category" placeholder="Minuman / Makanan / Jasa Barista" required />
+          </div>
+          <div class="form-group">
+            <label for="prod-price">Harga (Rp)</label>
+            <input type="number" id="prod-price" min="0" step="500" placeholder="25000" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="prod-desc">Deskripsi Singkat</label>
+          <textarea id="prod-desc" rows="2" placeholder="Keterangan produk atau detail layanan jasa..."></textarea>
+        </div>
+        <div class="form-group">
+          <label class="switch-label">
+            <input type="checkbox" id="prod-available" checked />
+            <span>Tersedia untuk dijual sekarang</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="modal-product">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Produk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Cashier Checkout -->
+  <div id="modal-checkout" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Pembayaran Kasir</h3>
+        <button class="modal-close" data-close="modal-checkout">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="checkout-total-banner">
+          <span>Total Tagihan (termasuk pajak)</span>
+          <strong id="checkout-total-display">Rp 0</strong>
+        </div>
+
+        <div class="form-group">
+          <label>Metode Pembayaran</label>
+          <div class="payment-method-grid" id="checkout-methods">
+            <button type="button" class="method-btn active" data-method="Tunai">💵 Tunai</button>
+            <button type="button" class="method-btn" data-method="QRIS">📱 QRIS</button>
+            <button type="button" class="method-btn" data-method="Transfer Bank">🏦 Transfer</button>
+          </div>
+        </div>
+
+        <div id="cash-input-section" class="form-group">
+          <label for="checkout-cash">Uang Diterima (Rp)</label>
+          <input type="number" id="checkout-cash" min="0" step="1000" />
+          <div class="quick-cash-btns" id="quick-cash-btns"></div>
+          <div class="change-display">
+            <span>Kembalian:</span>
+            <strong id="checkout-change-display">Rp 0</strong>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="checkout-note">Catatan Pesanan (Opsional)</label>
+          <input type="text" id="checkout-note" placeholder="Misal: Less sugar, take away..." />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="modal-checkout">Batal</button>
+        <button type="button" id="btn-confirm-checkout" class="btn btn-primary btn-lg">
+          ✅ Selesaikan &amp; Lihat Struk
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Share Payment Link / QR -->
+  <div id="modal-share" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-share-title">Bagikan ke Perangkat Lain</h3>
+        <button class="modal-close" data-close="modal-share">✕</button>
+      </div>
+      <div class="modal-body text-center">
+        <p id="modal-share-desc" class="muted"></p>
+        <div id="share-qr-box" class="qr-box"></div>
+        <div class="share-url-row">
+          <input type="text" id="share-url-input" readonly />
+          <button type="button" id="btn-copy-share-url" class="btn btn-primary btn-sm">📋 Salin</button>
+        </div>
+        <div id="share-url-alt" class="share-alt-links"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-open-share-preview" class="btn btn-outline">🔗 Buka Link</button>
+        <button type="button" class="btn btn-primary" data-close="modal-share">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Receipt / Struk Pembelian -->
+  <div id="modal-receipt" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <div class="modal-header no-print">
+        <h3>Struk Pembelian</h3>
+        <button class="modal-close" data-close="modal-receipt">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="receipt-printable" class="receipt-paper"></div>
+      </div>
+      <div class="modal-footer no-print">
+        <button type="button" id="btn-copy-wa-receipt" class="btn btn-secondary">💬 Salin Teks Struk</button>
+        <button type="button" id="btn-print-receipt" class="btn btn-primary">🖨️ Cetak Struk</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Google Apps Script Viewer -->
+  <div id="modal-apps-script" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>Kode Google Apps Script (Sinkronisasi Google Sheets)</h3>
+        <button class="modal-close" data-close="modal-apps-script">✕</button>
+      </div>
+      <div class="modal-body">
+        <ol class="steps-list">
+          <li>Buka <strong>sheets.new</strong> di browser dengan Akun Google Anda.</li>
+          <li>Pilih menu <strong>Extensions (Ekstensi) &gt; Apps Script</strong>.</li>
+          <li>Hapus isi editor, lalu tempel kode di bawah ini.</li>
+          <li>Klik <strong>Deploy &gt; New deployment &gt; Web app</strong>, set <em>Execute as: Me</em> dan <em>Who has access: Anyone</em>.</li>
+          <li>Salin URL Web App yang muncul dan tempel di menu <strong>Pengaturan &amp; Google</strong>.</li>
+        </ol>
+        <textarea id="apps-script-code" class="code-textarea" readonly rows="12"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-copy-apps-script" class="btn btn-primary">📋 Salin Kode Script</button>
+        <button type="button" class="btn btn-ghost" data-close="modal-apps-script">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/qr.js"></script>
+  <script src="/pos-client.js"></script>
+</body>
+</html>
