@@ -5,6 +5,43 @@
 let handler = null;
 let loadError = null;
 
+const WANTED = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_KEY'];
+
+function netlifyEnvObject() {
+  try {
+    const n = globalThis.Netlify;
+    if (n && n.env && typeof n.env.toObject === 'function') return n.env.toObject();
+  } catch {
+    // abaikan
+  }
+  return {};
+}
+
+// Pastikan variabel dari dashboard Netlify tersedia di process.env
+function syncEnv() {
+  const fromNetlify = netlifyEnvObject();
+  for (const [name, value] of Object.entries(fromNetlify)) {
+    const clean = typeof value === 'string' ? value.trim() : value;
+    if (WANTED.includes(name.trim()) && clean && !process.env[name.trim()]) {
+      process.env[name.trim()] = clean;
+    }
+  }
+}
+
+function envReport() {
+  const names = new Set([...Object.keys(process.env), ...Object.keys(netlifyEnvObject())]);
+  const similar = [...names].filter((n) => /supa/i.test(n));
+  return {
+    SUPABASE_URL_terbaca: Boolean((process.env.SUPABASE_URL || '').trim()),
+    SUPABASE_SERVICE_ROLE_KEY_terbaca: Boolean((process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()),
+    nama_variabel_mirip_supabase: similar.map((n) => JSON.stringify(n)),
+    panjang_URL: (process.env.SUPABASE_URL || '').length,
+    URL_diawali_https: /^https:\/\//.test((process.env.SUPABASE_URL || '').trim()),
+    URL_mengandung_rest_v1: /rest\/v1/.test(process.env.SUPABASE_URL || ''),
+    key_diawali_sb_secret: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim().startsWith('sb_secret_')
+  };
+}
+
 async function loadServer() {
   if (handler || loadError) return;
   try {
@@ -26,6 +63,11 @@ function jsonResponse(status, payload) {
 }
 
 export default async (request) => {
+  syncEnv();
+  const reqUrl = new URL(request.url);
+  if (reqUrl.pathname === '/health' && reqUrl.searchParams.has('debug')) {
+    return jsonResponse(200, envReport());
+  }
   await loadServer();
   if (loadError) {
     return jsonResponse(500, {
